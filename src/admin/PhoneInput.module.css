@@ -1,0 +1,80 @@
+.wrap {
+  display: flex;
+  min-height: 46px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.35);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.wrap:focus-within {
+  border-color: var(--yellow);
+  box-shadow: 0 0 0 3px rgba(255, 212, 0, 0.18);
+}
+
+.invalid {
+  border-color: var(--red);
+}
+
+/* The native select sits invisibly on top of a short "MY +60" label, so the
+   phone's own picker opens with the full country names. */
+.country {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.6rem 0 0.8rem;
+  border-right: 1px solid var(--line-strong);
+  cursor: pointer;
+}
+
+.countryText {
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.iso {
+  margin-right: 0.15rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
+.country select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.country select option {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.country:focus-within .countryText {
+  color: var(--yellow);
+}
+
+.number {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0.9rem;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  outline: none;
+}
+
+.number::placeholder {
+  color: var(--faint);
+}

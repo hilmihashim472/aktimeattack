@@ -1,0 +1,123 @@
+.mascot {
+  overflow: visible;
+}
+
+/* Only the animated groups pivot around their own box; parts drawn with a
+   rotate() attribute must keep the normal SVG coordinate system. */
+.body,
+.shadow,
+.head,
+.glint,
+.crown,
+.scarf,
+.flagArm,
+.flag,
+.trophyArm,
+.sparkle,
+.sparkle2 {
+  transform-box: fill-box;
+}
+
+.body {
+  animation: bob 2.6s ease-in-out infinite;
+}
+
+.shadow {
+  transform-origin: center;
+  animation: shadow 2.6s ease-in-out infinite;
+}
+
+.head {
+  transform-origin: 50% 100%;
+  animation: nod 5.2s ease-in-out infinite;
+}
+
+.glint {
+  animation: glint 4.5s ease-in-out infinite;
+}
+
+.crown {
+  transform-origin: 20% 100%;
+  animation: crown 2.6s ease-in-out infinite;
+}
+
+.scarf {
+  transform-origin: 0% 0%;
+  animation: scarf 0.9s ease-in-out infinite alternate;
+}
+
+.flagArm {
+  transform-origin: 0% 100%;
+  animation: wave-arm 1.1s ease-in-out infinite alternate;
+}
+
+.flag {
+  transform-origin: 0% 50%;
+  animation: flutter 0.55s ease-in-out infinite alternate;
+}
+
+.trophyArm {
+  transform-origin: 0% 100%;
+  animation: lift 1.6s ease-in-out infinite;
+}
+
+.sparkle,
+.sparkle2 {
+  transform-origin: center;
+  animation: sparkle 1.6s ease-in-out infinite;
+}
+
+.sparkle2 {
+  animation-delay: 0.8s;
+}
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.5; }
+  50% { transform: scaleX(0.85); opacity: 0.35; }
+}
+
+@keyframes nod {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-3deg); }
+  60% { transform: rotate(2deg); }
+}
+
+@keyframes glint {
+  0%, 70%, 100% { opacity: 0.2; }
+  80% { opacity: 1; }
+}
+
+@keyframes crown {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-5deg); }
+}
+
+@keyframes scarf {
+  from { transform: rotate(-6deg); }
+  to { transform: rotate(10deg); }
+}
+
+@keyframes wave-arm {
+  from { transform: rotate(-6deg); }
+  to { transform: rotate(7deg); }
+}
+
+@keyframes flutter {
+  from { transform: skewY(-6deg) scaleX(0.94); }
+  to { transform: skewY(5deg) scaleX(1); }
+}
+
+@keyframes lift {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-4px) rotate(-4deg); }
+}
+
+@keyframes sparkle {
+  0%, 100% { transform: scale(0.3); opacity: 0; }
+  50% { transform: scale(1); opacity: 1; }
+}
