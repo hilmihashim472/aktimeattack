@@ -7,7 +7,7 @@ import { providerStatus } from './whatsapp.js'
 import { rememberSiteUrl, sendWelcomeIfNeeded, startNotifier } from './notifier.js'
 import { POSTER_TYPES, r2Ready, uploadPoster } from './r2.js'
 import {
-  changes, reload, getEntries, getEvents, getCurrentEvent, publicBoard,
+  changes, reload, syncStatus, getEntries, getEvents, getCurrentEvent, publicBoard,
   insertEntry, updateEntry, deleteEntry, listNotifications,
   insertEvent, updateEvent, deleteEvent, makeCurrent,
 } from './store.js'
@@ -30,7 +30,27 @@ const origin = (req) => `${req.protocol}://${req.get('host')}`
 
 // ---------- Public ----------
 
-app.get('/api/health', (req, res) => res.json({ ok: true }))
+// Health check for Coolify / Docker. It answers 200 whenever the server is
+// running, even if Supabase is briefly unreachable: the page can still serve
+// the last known standings, and an "unhealthy" container would be taken out
+// of the proxy entirely. The database state is reported for information.
+const startedAt = new Date().toISOString()
+app.get('/api/health', (req, res) => {
+  const { lastOkAt, lastError } = syncStatus()
+  const staleSeconds = lastOkAt ? Math.round((Date.now() - Date.parse(lastOkAt)) / 1000) : null
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({
+    ok: true,
+    startedAt,
+    database: {
+      ok: !lastError && staleSeconds !== null && staleSeconds < config.syncSeconds * 3,
+      lastSyncAt: lastOkAt,
+      secondsSinceSync: staleSeconds,
+      // Only the kind of problem, not table details, since this route is public.
+      error: lastError ? 'Database unreachable or refusing access. See the server log.' : null,
+    },
+  })
+})
 
 app.get('/api/board', (req, res) => {
   res.setHeader('Cache-Control', 'no-store')

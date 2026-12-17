@@ -1,0 +1,71 @@
+# Deploy on Coolify with the "Docker Compose" build pack.
+#
+# Coolify reads every ${VARIABLE} below and lists it under Environment Variables:
+#   ${NAME:?}          required, the deploy is blocked until you fill it in
+#   ${NAME:-value}     optional, pre-filled with a default
+#   ${NAME}            optional, empty
+#   ${SERVICE_...}     generated or filled in by Coolify itself
+# See .env.example for what each setting does.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      # Coolify routes the domain you add for this service to port 3000.
+      SERVICE_URL_APP_3000: ""
+      PORT: 3000
+
+      # --- Supabase ---
+      SUPABASE_URL: ${SUPABASE_URL:?}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?}
+
+      # --- Admin login ---
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+      # Random 64-character secret, generated once by Coolify and kept across deploys.
+      SESSION_SECRET: ${SERVICE_PASSWORD_64_SESSION}
+
+      # --- Public address used in WhatsApp messages and share previews ---
+      # Filled in by Coolify from the domain you add for this service.
+      PUBLIC_SITE_URL: ${SERVICE_URL_APP}
+
+      # --- WhatsApp: log (test mode), meta or waha ---
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-log}
+      WHATSAPP_DEFAULT_COUNTRY: ${WHATSAPP_DEFAULT_COUNTRY:-MY}
+      BRAND_NAME: ${BRAND_NAME:-Android King Time Attack}
+      WHATSAPP_META_TOKEN: ${WHATSAPP_META_TOKEN}
+      WHATSAPP_META_PHONE_NUMBER_ID: ${WHATSAPP_META_PHONE_NUMBER_ID}
+      WHATSAPP_META_TEMPLATE_WELCOME: ${WHATSAPP_META_TEMPLATE_WELCOME}
+      WHATSAPP_META_TEMPLATE_RANK_CHANGE: ${WHATSAPP_META_TEMPLATE_RANK_CHANGE}
+      WHATSAPP_META_TEMPLATE_LANGUAGE: ${WHATSAPP_META_TEMPLATE_LANGUAGE:-en}
+      WAHA_URL: ${WAHA_URL}
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_SESSION: ${WAHA_SESSION:-default}
+
+      # --- Cloudflare R2 for event posters (optional) ---
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
+      R2_BUCKET: ${R2_BUCKET}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL}
+
+      # --- Tuning ---
+      RANK_ALERT_DELAY_SECONDS: ${RANK_ALERT_DELAY_SECONDS:-30}
+      SYNC_INTERVAL_SECONDS: ${SYNC_INTERVAL_SECONDS:-20}
+
+    # Coolify takes the health check from here. It calls /api/health inside
+    # the container with Node's own fetch, so no extra tools are needed.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

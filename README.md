@@ -60,26 +60,51 @@ terminal instead of being sent.
 
 ## Deploy on Coolify
 
+The repository includes a [docker-compose.yaml](docker-compose.yaml) made for
+Coolify: it lists every setting, so Coolify creates the environment variables
+for you instead of you typing them in.
+
 1. Push this repository to GitHub (or GitLab, or any git host Coolify can reach).
 2. In Coolify: **Project -> + New -> Resource**, pick the repository and the
    `main` branch.
-3. **Build Pack: Dockerfile**. Port: **3000**.
-4. **Domains**: enter the address, e.g. `https://timeattack.example.com`, and
-   point that domain's DNS A record at your Coolify server. Coolify gets the
+3. **Build Pack: Docker Compose**. Base Directory `/`, Docker Compose Location
+   `/docker-compose.yaml`.
+4. **Domains**: for the `app` service, add your address with the port,
+   e.g. `https://timeattack.example.com:3000` (the `:3000` tells Coolify which
+   container port to send traffic to; visitors still use the normal address).
+   Point that domain's DNS A record at your Coolify server. Coolify gets the
    HTTPS certificate.
-5. **Environment Variables**: add the values from [.env.example](.env.example).
-   At least:
+5. **Environment Variables**: they are already listed. Fill in the three
+   required ones; Coolify won't deploy until they have values.
 
-   | Variable                    | Value                                              |
+   | Variable                    | What to do                                         |
    | --------------------------- | -------------------------------------------------- |
-   | `SUPABASE_URL`              | Supabase Project URL                               |
-   | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service_role key                          |
-   | `ADMIN_PASSWORD`            | Password for `/admin`                              |
-   | `SESSION_SECRET`            | Long random string (`openssl rand -hex 32`)        |
-   | `PUBLIC_SITE_URL`           | The domain from step 4, e.g. `https://timeattack.example.com` |
-   | `WHATSAPP_PROVIDER`         | `log`, `meta` or `waha` (see below)                |
+   | `SUPABASE_URL`              | Required. Supabase Project URL                     |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Required. Supabase service_role / secret key       |
+   | `ADMIN_PASSWORD`            | Required. Password for `/admin`                    |
+   | `SESSION_SECRET`            | Nothing: Coolify generates it                      |
+   | `PUBLIC_SITE_URL`           | Nothing: taken from the domain in step 4           |
+   | `WHATSAPP_PROVIDER`         | `log` by default; `meta` or `waha` when ready      |
+   | `R2_*`                      | Optional, for poster uploads (see below)           |
 
-6. **Deploy**. The container has a health check on `/api/health`.
+6. **Deploy**.
+
+Coolify watches the health check in the compose file: every 30 seconds it
+calls `/api/health` inside the container. The check passes as long as the
+server is running. It also reports whether Supabase is answering, which you
+can open in a browser at `https://your-domain/api/health`:
+
+```json
+{ "ok": true, "database": { "ok": true, "lastSyncAt": "...", "secondsSinceSync": 5 } }
+```
+
+A Supabase outage shows as `"database": { "ok": false }` but does not fail the
+health check, so the site stays up and keeps showing the last standings
+instead of being taken offline.
+
+You can also deploy with **Build Pack: Dockerfile** (port 3000); then enter
+the variables from [.env.example](.env.example) by hand, including
+`SESSION_SECRET` (`openssl rand -hex 32`) and `PUBLIC_SITE_URL`.
 
 ## Event posters on Cloudflare R2
 

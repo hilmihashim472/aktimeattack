@@ -28,11 +28,23 @@ async function run(query, action) {
   return data
 }
 
+// For /api/health: when the database last answered, and the last error.
+const sync = { lastOkAt: null, lastError: null }
+export const syncStatus = () => ({ ...sync })
+
 export async function reload() {
-  const [entryRows, eventRows] = await Promise.all([
-    run(db.from(config.table).select(ENTRY_COLUMNS), `read ${config.table}`),
-    run(db.from(config.eventsTable).select(EVENT_COLUMNS).order('created_at', { ascending: false }), `read ${config.eventsTable}`),
-  ])
+  let entryRows, eventRows
+  try {
+    ;[entryRows, eventRows] = await Promise.all([
+      run(db.from(config.table).select(ENTRY_COLUMNS), `read ${config.table}`),
+      run(db.from(config.eventsTable).select(EVENT_COLUMNS).order('created_at', { ascending: false }), `read ${config.eventsTable}`),
+    ])
+  } catch (err) {
+    sync.lastError = err.message
+    throw err
+  }
+  sync.lastOkAt = new Date().toISOString()
+  sync.lastError = null
   // Notification bookkeeping columns don't count as a change to the board.
   // eslint-disable-next-line no-unused-vars
   const next = JSON.stringify([entryRows.map(({ link_sent_at, last_rank, ...row }) => row), eventRows])
