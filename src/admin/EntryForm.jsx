@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CATEGORIES, isValidTime } from '../../shared/ranking'
-import { blankFields, fieldsFromEntry } from './fields'
+import { isValidTime } from '../../shared/ranking'
+import { eventCategories } from '../../shared/events'
+import { STATUS_SUFFIX, blankFields, fieldsFromEntry } from './fields'
 import Icon from '../components/Icon'
 import LapTimeInput from './LapTimeInput'
 import PhoneInput from './PhoneInput'
@@ -14,11 +15,27 @@ function validate(f) {
   return errors
 }
 
-export default function EntryForm({ initial, events = [], onSubmit, submitLabel, submitIcon = 'check', onCancel, idPrefix, keepCategory }) {
+// `events` gives each event's categories; `pickEvent` also lets staff move
+// the entry to another event.
+export default function EntryForm({
+  initial,
+  events = [],
+  pickEvent = false,
+  onSubmit,
+  submitLabel,
+  submitIcon = 'check',
+  onCancel,
+  idPrefix,
+  keepCategory,
+}) {
   const [fields, setFields] = useState(initial)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const nameRef = useRef(null)
+
+  // Fall back to the event's first category when the chosen one isn't in it.
+  const categories = eventCategories(events.find((e) => e.id === fields.event_id))
+  const category = categories.some((c) => c.id === fields.category) ? fields.category : categories[0].id
 
   const set = (key) => (e) => {
     setFields((f) => ({ ...f, [key]: e.target.value }))
@@ -33,14 +50,14 @@ export default function EntryForm({ initial, events = [], onSubmit, submitLabel,
     setBusy(true)
     const ok = await onSubmit({
       event_id: fields.event_id,
-      category: fields.category,
+      category,
       name: fields.name.trim(),
       time: fields.time.trim(),
       phone: fields.phone.trim(),
     })
     setBusy(false)
     if (ok && keepCategory) {
-      setFields(blankFields(fields.event_id, fields.category))
+      setFields(blankFields(fields.event_id, category))
       nameRef.current?.focus()
     }
   }
@@ -49,35 +66,37 @@ export default function EntryForm({ initial, events = [], onSubmit, submitLabel,
 
   return (
     <form onSubmit={handleSubmit} className={styles.form} noValidate>
-      {events.length > 1 && (
+      {pickEvent && events.length > 1 && (
         <div className="field">
           <label className="field-label" htmlFor={id('event')}>Event</label>
           <select id={id('event')} className="input" value={fields.event_id} onChange={set('event_id')}>
             {events.map((ev) => (
               <option key={ev.id} value={ev.id}>
                 {ev.title}
-                {ev.is_current ? ' (current)' : ''}
+                {STATUS_SUFFIX[ev.status] ?? ''}
               </option>
             ))}
           </select>
         </div>
       )}
 
-      <div className="field">
-        <span className="field-label" id={id('cat')}>Category</span>
-        <div className="segmented" role="group" aria-labelledby={id('cat')}>
-          {CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={fields.category === c.id}
-              onClick={() => setFields((f) => ({ ...f, category: c.id }))}
-            >
-              {c.short}
-            </button>
-          ))}
+      {categories.length > 1 && (
+        <div className="field">
+          <span className="field-label" id={id('cat')}>Category</span>
+          <div className="segmented" role="group" aria-labelledby={id('cat')}>
+            {categories.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={category === c.id}
+                onClick={() => setFields((f) => ({ ...f, category: c.id }))}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="field">
         <label className="field-label" htmlFor={id('name')}>Player name</label>
@@ -164,6 +183,7 @@ export function EditDialog({ entry, events, onClose, onSave }) {
           <EntryForm
             key={entry.id}
             events={events}
+            pickEvent
             idPrefix="edit"
             initial={initial}
             submitLabel="Save changes"

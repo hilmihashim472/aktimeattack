@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useBoard, useRankDeltas } from '../lib/useBoard'
-import { CATEGORIES } from '../../shared/ranking'
+import { useEvents } from '../lib/useEvents'
+import { EventGroups } from '../components/EventList'
 import Icon from '../components/Icon'
 import Mascot from '../components/Mascot'
 import Podium from '../components/Podium'
@@ -23,7 +25,7 @@ function Prizes({ prizes, category }) {
       <div className={styles.sideHead}>
         <Icon name="gift" />
         <h2 id="prizes-title">Prizes</h2>
-        <span className={styles.sideTag}>{category.short}</span>
+        <span className={styles.sideTag}>{category.name}</span>
       </div>
       <ol>
         {prizes.map((prize, i) => (
@@ -40,9 +42,27 @@ function Prizes({ prizes, category }) {
   )
 }
 
-export default function Scoreboard() {
-  const { board } = useBoard()
-  const [categoryId, setCategoryId] = useState(CATEGORIES[0].id)
+// Coming-up and past events, shown when nothing is on today.
+function OtherEvents() {
+  const events = useEvents()
+  if (!events?.length) return null
+  return (
+    <div className={styles.otherEvents}>
+      <EventGroups events={events} skipLive />
+    </div>
+  )
+}
+
+const STATUS_NOTE = {
+  ended: { icon: 'flag', text: 'Final results. This event has ended.' },
+  upcoming: { icon: 'calendar', text: 'This event has not started yet.' },
+}
+
+// `eventId` shows one event's board (its results page); without it, the
+// event that is on today.
+export default function Scoreboard({ eventId }) {
+  const { board, missing } = useBoard(eventId)
+  const [categoryId, setCategoryId] = useState(null)
   const [query, setQuery] = useState('')
   const [posterOpen, setPosterOpen] = useState(false)
   const firstMatch = useRef(null)
@@ -52,8 +72,10 @@ export default function Scoreboard() {
   const allEntries = useMemo(() => board?.categories.flatMap((c) => c.entries) ?? null, [board])
   const deltas = useRankDeltas(allEntries)
 
-  const category = board?.categories.find((c) => c.id === categoryId) ?? CATEGORIES[0]
-  const entries = category.entries ?? []
+  const categories = board?.categories ?? []
+  const category = categories.find((c) => c.id === categoryId) ?? categories[0] ?? null
+  const entries = category?.entries ?? []
+  const statusNote = eventId && event ? STATUS_NOTE[event.status] : null
   const timed = entries.filter((e) => e.rank)
   const onGrid = entries.filter((e) => !e.rank)
 
@@ -61,14 +83,14 @@ export default function Scoreboard() {
   const matchesHere = q ? entries.filter((e) => e.name.toLowerCase().includes(q)) : []
   const otherCategory =
     q && matchesHere.length === 0
-      ? board?.categories.find((c) => c.id !== categoryId && c.entries.some((e) => e.name.toLowerCase().includes(q)))
+      ? categories.find((c) => c.id !== category?.id && c.entries.some((e) => e.name.toLowerCase().includes(q)))
       : null
 
   useEffect(() => {
     if (!q) return
     const t = setTimeout(() => firstMatch.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350)
     return () => clearTimeout(t)
-  }, [q, categoryId])
+  }, [q, category?.id])
 
   useEffect(() => {
     const dialog = posterRef.current
@@ -80,7 +102,19 @@ export default function Scoreboard() {
   return (
     <div className={styles.page}>
       <header className={styles.topbar}>
-        <img src="/androidkinglogo.png" alt="Android King" className={styles.logo} width="1080" height="360" />
+        <Link to="/" aria-label="Live scoreboard">
+          <img src="/androidkinglogo.png" alt="Android King" className={styles.logo} width="1080" height="360" />
+        </Link>
+        <nav className={styles.topLinks} aria-label="Pages">
+          {eventId && (
+            <Link to="/" className="btn btn-ghost btn-sm">
+              <Icon name="stopwatch" /> Live
+            </Link>
+          )}
+          <Link to="/results" className="btn btn-ghost btn-sm">
+            <Icon name="flag" /> {eventId ? 'Results' : 'Past results'}
+          </Link>
+        </nav>
       </header>
 
       <section className={styles.hero}>
@@ -91,8 +125,13 @@ export default function Scoreboard() {
             <span className={styles.titleAccent}>Attack</span>
           </h1>
           {event?.tagline && <p className={styles.tagline}>{event.tagline}</p>}
-          {(event?.dates || event?.venue) && (
+          {(event?.dates || event?.venue || statusNote) && (
             <div className={styles.chips}>
+              {statusNote && (
+                <span className={`${styles.chip} ${styles.statusChip}`}>
+                  <Icon name={statusNote.icon} /> {statusNote.text}
+                </span>
+              )}
               {event.dates && (
                 <span className={styles.chip}>
                   <Icon name="calendar" /> {event.dates}
@@ -114,33 +153,54 @@ export default function Scoreboard() {
         </div>
       </section>
 
-      {board && !event ? (
-        <EmptyState title="No event running right now">Check back when the next Time Attack starts.</EmptyState>
+      {missing ? (
+        <div className={styles.noEvent}>
+          <EmptyState title="Event not found">It may have been removed. See all results instead.</EmptyState>
+          <Link to="/results" className="btn btn-primary">
+            <Icon name="flag" /> All results
+          </Link>
+        </div>
+      ) : board && !event ? (
+        <>
+          <div className={styles.noEvent}>
+            <EmptyState title="No event running right now">Check back when the next Time Attack starts.</EmptyState>
+          </div>
+          <OtherEvents />
+        </>
       ) : (
         <>
-          <div className={styles.tabsBar}>
-            <div className="segmented" role="tablist" aria-label="Category">
-              {(board?.categories ?? CATEGORIES).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={c.id === categoryId}
-                  onClick={() => setCategoryId(c.id)}
-                >
-                  {c.short}
-                  {c.entries && <span className="count tabular">{c.entries.length}</span>}
-                </button>
-              ))}
+          {categories.length > 1 && (
+            <div className={styles.tabsBar}>
+              <div className="segmented" role="tablist" aria-label="Category">
+                {categories.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={c.id === category?.id}
+                    onClick={() => setCategoryId(c.id)}
+                  >
+                    {c.name}
+                    <span className="count tabular">{c.entries.length}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className={styles.layout}>
-            <main className={styles.main} role="tabpanel" aria-label={category.label}>
-              {!board ? (
+            <main className={styles.main} role={categories.length > 1 ? 'tabpanel' : undefined} aria-label={category?.name}>
+              {!board || !category ? (
                 <StartLights />
               ) : (
                 <>
+                  {(categories.length === 1 || category.note) && (
+                    <div className={styles.categoryInfo}>
+                      {categories.length === 1 && <h2>{category.name}</h2>}
+                      {category.note && <p>{category.note}</p>}
+                    </div>
+                  )}
+
                   <section className={styles.podiumWrap} aria-label="Top three">
                     <Podium entries={entries} />
                   </section>
@@ -173,12 +233,12 @@ export default function Scoreboard() {
 
                     {q && matchesHere.length === 0 && (
                       <p className={styles.searchNote} role="status">
-                        No one called "{query.trim()}" in {category.short}.
+                        No one called "{query.trim()}" in {category.name}.
                         {otherCategory && (
                           <>
                             {' '}
                             <button type="button" onClick={() => setCategoryId(otherCategory.id)}>
-                              Found in {otherCategory.short}
+                              Found in {otherCategory.name}
                             </button>
                           </>
                         )}
@@ -210,9 +270,9 @@ export default function Scoreboard() {
               )}
             </main>
 
-            {event && (
+            {event && category && (
               <aside className={styles.side}>
-                <Prizes prizes={event.prizes?.[categoryId]} category={category} />
+                <Prizes prizes={event.prizes?.[category.id]} category={category} />
 
                 {event.posterUrl && (
                   <button type="button" className={`panel ${styles.posterCard}`} onClick={() => setPosterOpen(true)}>
@@ -223,7 +283,7 @@ export default function Scoreboard() {
                   </button>
                 )}
 
-                {event.contactPhone && (
+                {event.contactPhone && event.status !== 'ended' && (
                   <a className={`panel ${styles.contact}`} href={waLink(event.contactPhone)} target="_blank" rel="noreferrer">
                     <span className={styles.contactIcon}>
                       <Icon name="chat" />

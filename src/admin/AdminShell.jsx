@@ -155,8 +155,6 @@ function Workspace({ onLogout }) {
         call(() => api('/api/admin/events', { method: 'POST', body: fields }).then((d) => d.event), 'Event created'),
       updateEvent: (id, fields) =>
         call(() => api(`/api/admin/events/${id}`, { method: 'PATCH', body: fields }).then((d) => d.event), 'Event saved'),
-      setCurrentEvent: (id) =>
-        call(() => api(`/api/admin/events/${id}/current`, { method: 'POST' }), 'The public scoreboard now shows this event'),
       deleteEvent: (id) => call(() => api(`/api/admin/events/${id}`, { method: 'DELETE' }), 'Event deleted'),
       uploadPoster: (id, file) =>
         call(async () => {
@@ -179,7 +177,14 @@ function Workspace({ onLogout }) {
     onLogout()
   }
 
-  const currentEvent = events.find((e) => e.is_current) ?? null
+  // The event staff work on by default: the one on today, else the next one
+  // coming up, else the newest.
+  const currentEvent = useMemo(() => {
+    const upcoming = events
+      .filter((e) => e.status === 'upcoming')
+      .sort((a, b) => String(a.starts_on).localeCompare(String(b.starts_on)))
+    return events.find((e) => e.is_public) ?? upcoming[0] ?? events[0] ?? null
+  }, [events])
   const value = { entries, events, currentEvent, whatsapp, posterUpload, actions, toast, confirm, reload: load }
 
   return (

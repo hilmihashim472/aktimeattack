@@ -1,9 +1,11 @@
 # Android King Time Attack
 
 Live scoreboard for Android King's Time Attack simulator events. Each event
-has its own details, poster, prizes and standings; the public sees the one
-marked current. Players follow the standings on their phones, the event TV
-shows both categories with a QR code, and staff add times from Race Control.
+has its own dates, categories, poster, prizes and standings. The public board
+shows the event that is on today; when it ends it moves to the past results,
+where anyone can still look it up. Players follow the standings on their
+phones, the event TV shows every category with a QR code, and staff add times
+from Race Control.
 Players added with a phone number get the scoreboard link on WhatsApp, and
 anyone in P1 to P3 gets a message when their position changes.
 
@@ -11,12 +13,14 @@ anyone in P1 to P3 gets a message when their position changes.
 
 | Address           | Who        | What                                                         |
 | ----------------- | ---------- | ------------------------------------------------------------ |
-| `/`               | Everyone   | Live scoreboard, made for phones. Search for your name.      |
-| `/display`        | Event TV   | Both categories side by side, QR code, fullscreen button.    |
+| `/`               | Everyone   | Live scoreboard of the event on today, made for phones. Search for your name. |
+| `/results`        | Everyone   | Live, coming-up and past events with each category's winner. |
+| `/event/<id>`     | Everyone   | One event's standings, live or final. The WhatsApp link points here. |
+| `/display`        | Event TV   | Every category side by side, QR code, fullscreen button.     |
 | `/admin`          | Staff      | Add racers and times, edit, delete. Password protected.      |
 | `/admin/data`     | Staff      | Every entry with phone numbers, filter and sort by event, export to Excel. |
-| `/admin/events`   | Staff      | Create events, set dates, venue, poster and prizes, choose the current one. |
-| `/admin/messages` | Staff      | Every WhatsApp message sent or failed.                       |
+| `/admin/events`   | Staff      | Create events: dates, categories, venue, poster and prizes.  |
+| `/admin/messages` | Staff      | Change the WhatsApp wording; every message sent or failed.   |
 
 ## How it fits together
 
@@ -39,9 +43,10 @@ Supabase dashboard show up too.
 
 1. Open your Supabase project, go to **SQL Editor**, paste the whole of
    [supabase/schema.sql](supabase/schema.sql) and run it. It creates
-   `akta_events`, `akta_leaderboard` and `akta_notifications`. It is safe to run
-   again. Entries made before events existed are put into a first event, which
-   you can rename in Race Control -> Events.
+   `akta_events`, `akta_leaderboard`, `akta_notifications` and `akta_settings`.
+   It is safe to run again, and it upgrades older projects: run it again
+   after updating the app, before deploying. Entries made before events existed
+   are put into a first event, which you can rename in Race Control -> Events.
 2. Go to **Project Settings -> API** and copy the **Project URL** and the
    **service_role** key. The service_role key can read and change everything
    in the project: keep it on the server only, never in git or in the browser.
@@ -85,6 +90,7 @@ for you instead of you typing them in.
    | `SESSION_SECRET`            | Nothing: Coolify generates it                      |
    | `PUBLIC_SITE_URL`           | Nothing: taken from the domain in step 4           |
    | `WHATSAPP_PROVIDER`         | `log` by default; `meta` or `waha` when ready      |
+   | `TIMEZONE`                  | `Asia/Kuala_Lumpur` by default; decides when events start and end |
    | `R2_*`                      | Optional, for poster uploads (see below)           |
 
 6. **Deploy**.
@@ -105,6 +111,26 @@ instead of being taken offline.
 You can also deploy with **Build Pack: Dockerfile** (port 3000); then enter
 the variables from [.env.example](.env.example) by hand, including
 `SESSION_SECRET` (`openssl rand -hex 32`) and `PUBLIC_SITE_URL`.
+
+## Events, dates and categories
+
+Each event in Race Control -> Events has a **first day** and a **last day**.
+The public board (`/` and `/display`) shows the event from midnight on its
+first day until midnight after its last day, in the `TIMEZONE` time zone
+(Malaysia by default). Before that it is listed as coming up; after that it
+moves to **Past results** (`/results`) and keeps its final standings. When
+no event is on, the public board says so and lists the next and past events.
+Staff can still add and correct times of a finished event.
+
+Each event has its own **categories**, one to four. Give each a name (e.g.
+"Open", "Ladies & Kids") and, if useful, who it is for (e.g. "Kids under 12"),
+which shows under the category on the public page. With one category the
+public page shows a single leaderboard with no tabs. Prizes are set per
+category. A category that has racers cannot be removed until they are moved
+or deleted. A new event starts with the categories of the latest one.
+
+Events created before dates existed keep their old dates text and stay on the
+public board until you give them dates.
 
 ## Event posters on Cloudflare R2
 
@@ -179,6 +205,20 @@ Use a separate number for the event, not anyone's personal one.
    the event phone (WhatsApp -> Linked devices).
 3. In this app set `WAHA_URL` (the WAHA resource's address), `WAHA_API_KEY`
    (the same random string) and `WAHA_SESSION=default`.
+
+### Changing the wording
+
+Race Control -> Messages -> **Message wording** has both messages, a live
+preview, and buttons for the details filled in per racer: `{name}`,
+`{event}`, `{category}`, `{result}`, `{link}`, `{brand}`, and for position
+alerts `{old_position}`, `{new_position}` and `{headline}`. *Bold* and
+_italic_ work as in WhatsApp. **Default wording** brings back the original.
+
+This changes what `waha` (and `log`) send. With `meta`, WhatsApp only sends the
+wording of the approved templates, so change those in WhatsApp Manager.
+
+`{link}` is the event's own page (`/event/<id>`), so the link racers get
+still shows their result after the event ends.
 
 ### When messages go out
 

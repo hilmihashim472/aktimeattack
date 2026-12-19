@@ -1,7 +1,9 @@
 import { config } from './config.js'
 import { sendWhatsApp } from './whatsapp.js'
-import { changes, getEntries, getEvents, markFields, logNotification } from './store.js'
-import { CATEGORIES, EMPTY_NAME, forEvent, rankCategory } from '../shared/ranking.js'
+import { changes, getEntries, getEvent, getEvents, getMessageTemplates, markFields, logNotification } from './store.js'
+import { EMPTY_NAME, forEvent, rankCategory } from '../shared/ranking.js'
+import { categoryName, eventCategories } from '../shared/events.js'
+import { renderMessage } from '../shared/messages.js'
 
 let requestSiteUrl = ''
 
@@ -14,8 +16,9 @@ function siteUrl() {
   return config.siteUrl || requestSiteUrl || `http://localhost:${config.port}`
 }
 
-function shortCategory(id) {
-  return CATEGORIES.find((c) => c.id === id)?.short ?? id
+// Each event has its own results page, which keeps working after it ends.
+function eventLink(entry) {
+  return entry.event_id ? `${siteUrl()}/event/${entry.event_id}` : siteUrl()
 }
 
 function displayName(entry) {
@@ -29,10 +32,6 @@ function position(rank) {
 function findRanked(entry) {
   const sameEvent = forEvent(getEntries(), entry.event_id)
   return rankCategory(sameEvent, entry.category).find((e) => e.id === entry.id) ?? null
-}
-
-function eventTitle(entry) {
-  return getEvents().find((e) => e.id === entry.event_id)?.title
 }
 
 async function deliver(entry, message) {
@@ -56,34 +55,42 @@ async function deliver(entry, message) {
 // Template parameters, in order, for Meta:
 //   welcome:     {{1}} name, {{2}} event, {{3}} category, {{4}} result, {{5}} link
 //   rank_change: {{1}} name, {{2}} category, {{3}} old position, {{4}} new position, {{5}} link
+// Other providers send the wording set in Race Control -> Messages.
 function welcomeMessage(entry) {
+  const event = getEvent(entry.event_id)
   const ranked = findRanked(entry) ?? entry
-  const result = ranked.rank ? `${position(ranked.rank)} with ${ranked.time}` : 'registered, waiting for your run'
-  const event = eventTitle(entry) || config.whatsapp.brand
-  const params = [displayName(entry), event, shortCategory(entry.category), result, siteUrl()]
-  const text = [
-    `Hi ${params[0]}, thanks for racing in the ${config.whatsapp.brand} at *${params[1]}* (${params[2]} category).`,
-    '',
-    `Your result: *${params[3]}*`,
-    '',
-    'Follow the live scoreboard and see where you stand:',
-    params[4],
-  ].join('\n')
-  return { kind: 'welcome', text, params }
+  const values = {
+    name: displayName(entry),
+    event: event?.title || config.whatsapp.brand,
+    category: categoryName(event, entry.category),
+    result: ranked.rank ? `${position(ranked.rank)} with ${ranked.time}` : 'registered, waiting for your run',
+    link: eventLink(entry),
+    brand: config.whatsapp.brand,
+  }
+  return {
+    kind: 'welcome',
+    text: renderMessage(getMessageTemplates().welcome, values),
+    params: [values.name, values.event, values.category, values.result, values.link],
+  }
 }
 
 function rankChangeMessage(entry, oldRank, newRank) {
-  const params = [displayName(entry), shortCategory(entry.category), position(oldRank), position(newRank), siteUrl()]
-  const lead = newRank && newRank < oldRank ? 'You moved up!' : 'Someone just changed the podium.'
-  const text = [
-    `Position update for ${params[0]} (${params[1]} category). ${lead}`,
-    '',
-    `You were *${params[2]}*, you are now *${params[3]}*.`,
-    '',
-    'See the live scoreboard:',
-    params[4],
-  ].join('\n')
-  return { kind: 'rank_change', text, params }
+  const event = getEvent(entry.event_id)
+  const values = {
+    name: displayName(entry),
+    event: event?.title || config.whatsapp.brand,
+    category: categoryName(event, entry.category),
+    old_position: position(oldRank),
+    new_position: position(newRank),
+    headline: newRank && newRank < oldRank ? 'You moved up!' : 'Someone just changed the podium.',
+    link: eventLink(entry),
+    brand: config.whatsapp.brand,
+  }
+  return {
+    kind: 'rank_change',
+    text: renderMessage(getMessageTemplates().rank_change, values),
+    params: [values.name, values.category, values.old_position, values.new_position, values.link],
+  }
 }
 
 // Sends the scoreboard link once per entry, as soon as it has a phone number.
@@ -112,10 +119,9 @@ async function runRankCheck() {
   }
   running = true
   try {
-    const eventIds = new Set(getEntries().map((e) => e.event_id))
-    for (const eventId of eventIds) {
-      const eventEntries = forEvent(getEntries(), eventId)
-      for (const cat of CATEGORIES) {
+    for (const event of getEvents()) {
+      const eventEntries = forEvent(getEntries(), event.id)
+      for (const cat of eventCategories(event)) {
         for (const entry of rankCategory(eventEntries, cat.id)) {
           const oldRank = entry.last_rank ?? null
           const newRank = entry.rank

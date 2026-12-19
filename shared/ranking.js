@@ -1,18 +1,7 @@
 // Shared by the server (notifications, public API) and the browser (display).
 
-export const CATEGORIES = [
-  { id: 'open', label: 'Open Category', short: 'Open' },
-  { id: 'ladies-kids', label: 'Ladies & Kids Category', short: 'Ladies & Kids' },
-]
-
-export const CATEGORY_IDS = CATEGORIES.map((c) => c.id)
-
 export const EMPTY_NAME = '---'
 export const EMPTY_TIME = '0:00.000'
-
-export function categoryLabel(id) {
-  return CATEGORIES.find((c) => c.id === id)?.label ?? id
-}
 
 const TIME_RE = /^(?:(\d+):)?(\d{1,2})(?:\.(\d{1,3}))?$/
 

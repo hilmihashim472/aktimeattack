@@ -26,6 +26,13 @@
   margin: -10px 0 -10px -12px;
 }
 
+.topLinks {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 /* ---------- Hero ---------- */
 
 .hero {
@@ -134,6 +141,51 @@
   z-index: 1;
   grid-column: 1 / -1;
   margin: -34px -18px 0;
+}
+
+.statusChip {
+  background: rgba(255, 212, 0, 0.14);
+  color: var(--yellow);
+}
+
+/* ---------- No event / other events ---------- */
+
+.noEvent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.4rem;
+}
+
+.otherEvents {
+  max-width: 760px;
+  margin: 1.6rem auto 0;
+}
+
+/* ---------- Category name and note ---------- */
+
+.categoryInfo {
+  margin-top: 0.4rem;
+}
+
+.categoryInfo h2 {
+  display: inline-block;
+  padding: 0.25rem 1rem 0.25rem 0.7rem;
+  background: var(--yellow);
+  color: #0b0b10;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  font-style: italic;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+
+.categoryInfo p {
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 
 /* ---------- Category tabs ---------- */

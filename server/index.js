@@ -7,11 +7,13 @@ import { providerStatus } from './whatsapp.js'
 import { rememberSiteUrl, sendWelcomeIfNeeded, startNotifier } from './notifier.js'
 import { POSTER_TYPES, r2Ready, uploadPoster } from './r2.js'
 import {
-  changes, reload, syncStatus, getEntries, getEvents, getCurrentEvent, publicBoard,
-  insertEntry, updateEntry, deleteEntry, listNotifications,
-  insertEvent, updateEvent, deleteEvent, makeCurrent,
+  changes, reload, syncStatus, getEntries, getEvents, getEvent, getLiveEvent, statusOf, today,
+  publicBoard, publicEvents, insertEntry, updateEntry, deleteEntry, listNotifications,
+  insertEvent, updateEvent, deleteEvent, getMessageTemplates, saveSetting,
 } from './store.js'
-import { CATEGORY_IDS, EMPTY_NAME, EMPTY_TIME, isValidTime } from '../shared/ranking.js'
+import { EMPTY_NAME, EMPTY_TIME, isValidTime } from '../shared/ranking.js'
+import { CATEGORY_ID_RE, MAX_CATEGORIES, eventCategories, eventDates, isValidDate } from '../shared/events.js'
+import { DEFAULT_MESSAGES, MAX_MESSAGE_LENGTH, MESSAGE_KINDS } from '../shared/messages.js'
 import { canonicalPhone } from '../shared/phone.js'
 
 const app = express()
@@ -52,21 +54,41 @@ app.get('/api/health', (req, res) => {
   })
 })
 
+// ?event=<id> asks for one event's board (its results page); without it,
+// the event that is on today.
+function boardEventId(req, res) {
+  const id = typeof req.query.event === 'string' ? req.query.event : ''
+  if (id && !getEvent(id)) {
+    res.status(404).json({ error: 'Event not found' })
+    return false
+  }
+  return id || null
+}
+
 app.get('/api/board', (req, res) => {
+  const eventId = boardEventId(req, res)
+  if (eventId === false) return
   res.setHeader('Cache-Control', 'no-store')
-  res.json(publicBoard())
+  res.json(publicBoard(eventId))
+})
+
+app.get('/api/events', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ events: publicEvents() })
 })
 
 // Live updates over Server-Sent Events: every open page gets the new board
 // the moment anything changes.
 app.get('/api/stream', (req, res) => {
+  const eventId = boardEventId(req, res)
+  if (eventId === false) return
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-store',
     Connection: 'keep-alive',
     'X-Accel-Buffering': 'no',
   })
-  const send = () => res.write(`event: board\ndata: ${JSON.stringify(publicBoard())}\n\n`)
+  const send = () => res.write(`event: board\ndata: ${JSON.stringify(publicBoard(eventId))}\n\n`)
   const ping = setInterval(() => res.write(': ping\n\n'), 25000)
   send()
   changes.on('change', send)
@@ -99,20 +121,25 @@ const text = (value, max) => String(value ?? '').trim().slice(0, max)
 const PHONE_RE = /^[+\d][\d\s-]{6,19}$/
 
 function eventExists(id) {
-  return getEvents().some((e) => e.id === id)
+  return Boolean(getEvent(id))
 }
 
-function cleanEntry(body, { partial }) {
+// `before` is the entry being edited, if any.
+function cleanEntry(body, { partial, before }) {
   const out = {}
   if (!partial || 'event_id' in body) {
-    const eventId = body.event_id || getCurrentEvent()?.id
+    const eventId = body.event_id || getLiveEvent()?.id
     if (!eventId) throw new InputError('Create an event first (Race Control, Events)')
     if (!eventExists(eventId)) throw new InputError('That event no longer exists')
     out.event_id = eventId
   }
-  if (!partial || 'category' in body) {
-    if (!CATEGORY_IDS.includes(body.category)) throw new InputError('Choose a valid category')
-    out.category = body.category
+  const eventId = out.event_id ?? before?.event_id
+  if (!partial || 'category' in body || eventId !== before?.event_id) {
+    const category = 'category' in body ? body.category : before?.category
+    if (!eventCategories(getEvent(eventId)).some((c) => c.id === category)) {
+      throw new InputError('Choose one of the categories of this event')
+    }
+    out.category = category
   }
   if (!partial || 'name' in body) {
     const name = String(body.name ?? '').trim().slice(0, 30)
@@ -133,9 +160,26 @@ function cleanEntry(body, { partial }) {
   return out
 }
 
-function cleanPrizes(prizes) {
+function cleanCategories(list) {
+  if (!Array.isArray(list) || list.length === 0) throw new InputError('Add at least one category')
+  if (list.length > MAX_CATEGORIES) throw new InputError(`An event can have up to ${MAX_CATEGORIES} categories`)
+  const ids = new Set()
+  const names = new Set()
+  return list.map((c) => {
+    const id = String(c?.id ?? '')
+    if (!CATEGORY_ID_RE.test(id) || ids.has(id)) throw new InputError('The category list is not valid. Reload and try again.')
+    ids.add(id)
+    const name = text(c?.name, 30)
+    if (!name) throw new InputError('Give every category a name')
+    if (names.has(name.toLowerCase())) throw new InputError(`Two categories are called "${name}"`)
+    names.add(name.toLowerCase())
+    return { id, name, note: text(c?.note, 120) }
+  })
+}
+
+function cleanPrizes(prizes, categories) {
   const out = {}
-  for (const id of CATEGORY_IDS) {
+  for (const { id } of categories) {
     const rows = Array.isArray(prizes?.[id]) ? prizes[id] : []
     out[id] = rows
       .slice(0, 10)
@@ -145,14 +189,23 @@ function cleanPrizes(prizes) {
   return out
 }
 
-function cleanEvent(body, { partial }) {
+function cleanEvent(body, { partial, before }) {
   const out = {}
   if (!partial || 'title' in body) {
     out.title = text(body.title, 80)
     if (!out.title) throw new InputError('Give the event a name')
   }
+  if (!partial || 'starts_on' in body || 'ends_on' in body) {
+    const start = text(body.starts_on, 10)
+    const end = text(body.ends_on, 10) || start
+    if (!isValidDate(start)) throw new InputError('Choose the date the event starts')
+    if (!isValidDate(end)) throw new InputError('Choose the date the event ends')
+    if (end < start) throw new InputError('The event cannot end before it starts')
+    out.starts_on = start
+    out.ends_on = end
+  }
+  if (!partial || 'categories' in body) out.categories = cleanCategories(body.categories)
   if ('tagline' in body) out.tagline = text(body.tagline, 140) || null
-  if ('dates' in body) out.dates = text(body.dates, 60) || null
   if ('venue' in body) out.venue = text(body.venue, 100) || null
   if ('contact_phone' in body) {
     const phone = text(body.contact_phone, 20)
@@ -164,15 +217,22 @@ function cleanEvent(body, { partial }) {
     if (url && !/^(https?:\/\/|\/)/.test(url)) throw new InputError('Poster link must start with https://')
     out.poster_url = url || null
   }
-  if ('prizes' in body) out.prizes = cleanPrizes(body.prizes)
+  if ('prizes' in body) out.prizes = cleanPrizes(body.prizes, out.categories ?? eventCategories(before))
   return out
+}
+
+// What staff see for each event: its status today, the dates to show, and
+// whether it is the one on the public board.
+function adminEvent(event) {
+  return { ...event, status: statusOf(event), display_dates: eventDates(event), is_public: getLiveEvent()?.id === event.id }
 }
 
 admin.get('/entries', (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.json({
     entries: getEntries(),
-    events: getEvents(),
+    events: getEvents().map(adminEvent),
+    today: today(),
     whatsapp: providerStatus(),
     posterUpload: r2Ready(),
   })
@@ -187,7 +247,7 @@ admin.post('/entries', async (req, res) => {
 admin.patch('/entries/:id', async (req, res) => {
   const before = getEntries().find((e) => e.id === req.params.id)
   if (!before) return res.status(404).json({ error: 'Entry not found' })
-  const changes = cleanEntry(req.body ?? {}, { partial: true })
+  const changes = cleanEntry(req.body ?? {}, { partial: true, before })
   // A new or changed phone number gets its own copy of the link.
   if ('phone' in changes && changes.phone !== before.phone) changes.link_sent_at = null
   // Positions in another event aren't comparable, so start fresh there.
@@ -215,20 +275,26 @@ admin.post('/entries/:id/send-link', async (req, res) => {
 
 admin.post('/events', async (req, res) => {
   const fields = cleanEvent(req.body ?? {}, { partial: false })
-  // The first event becomes the one the public sees.
-  if (!getCurrentEvent()) fields.is_current = true
-  res.status(201).json({ event: await insertEvent(fields) })
+  res.status(201).json({ event: adminEvent(await insertEvent(fields)) })
 })
 
 admin.patch('/events/:id', async (req, res) => {
-  if (!eventExists(req.params.id)) return res.status(404).json({ error: 'Event not found' })
-  res.json({ event: await updateEvent(req.params.id, cleanEvent(req.body ?? {}, { partial: true })) })
-})
-
-admin.post('/events/:id/current', async (req, res) => {
-  if (!eventExists(req.params.id)) return res.status(404).json({ error: 'Event not found' })
-  await makeCurrent(req.params.id)
-  res.json({ ok: true })
+  const before = getEvent(req.params.id)
+  if (!before) return res.status(404).json({ error: 'Event not found' })
+  const fields = cleanEvent(req.body ?? {}, { partial: true, before })
+  if (fields.categories) {
+    // A category can only go once nobody is racing in it.
+    const kept = new Set(fields.categories.map((c) => c.id))
+    for (const cat of eventCategories(before)) {
+      const count = getEntries().filter((e) => e.event_id === before.id && e.category === cat.id).length
+      if (count && !kept.has(cat.id)) {
+        throw new InputError(`${cat.name} still has ${count} ${count === 1 ? 'racer' : 'racers'}. Move or delete them first.`)
+      }
+    }
+  }
+  // Once it has real dates, the old "current" flag no longer decides anything.
+  if (fields.starts_on) fields.is_current = false
+  res.json({ event: adminEvent(await updateEvent(req.params.id, fields)) })
 })
 
 admin.delete('/events/:id', async (req, res) => {
@@ -251,7 +317,7 @@ admin.post(
     }
     try {
       const url = await uploadPoster(req.params.id, req.get('content-type'), req.body)
-      res.json({ event: await updateEvent(req.params.id, { poster_url: url }) })
+      res.json({ event: adminEvent(await updateEvent(req.params.id, { poster_url: url })) })
     } catch (err) {
       console.error(`[r2] ${err.message}`)
       res.status(502).json({ error: err.message })
@@ -261,6 +327,28 @@ admin.post(
 
 admin.get('/notifications', async (req, res) => {
   res.json({ notifications: await listNotifications(100) })
+})
+
+// ---------- WhatsApp message wording ----------
+
+admin.get('/settings/messages', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ messages: getMessageTemplates(), defaults: DEFAULT_MESSAGES, brand: config.whatsapp.brand })
+})
+
+admin.put('/settings/messages', async (req, res) => {
+  const body = req.body ?? {}
+  const messages = {}
+  for (const { id, label } of MESSAGE_KINDS) {
+    const value = String(body[id] ?? '').replace(/\r\n/g, '\n').trim()
+    if (!value) throw new InputError(`The ${label.toLowerCase()} message is empty`)
+    if (value.length > MAX_MESSAGE_LENGTH) {
+      throw new InputError(`The ${label.toLowerCase()} message is over ${MAX_MESSAGE_LENGTH} characters`)
+    }
+    messages[id] = value
+  }
+  await saveSetting('messages', messages)
+  res.json({ messages: getMessageTemplates() })
 })
 
 app.use('/api/admin', admin)
@@ -290,7 +378,9 @@ if (config.isDev) {
   app.use((req, res) => {
     res.setHeader('Cache-Control', 'no-cache')
     const site = config.siteUrl || origin(req)
-    const poster = getCurrentEvent()?.poster_url
+    // Share previews for an event's results page use that event's poster.
+    const shared = req.path.match(/^\/event\/([^/]+)$/)
+    const poster = (shared ? getEvent(shared[1]) : getLiveEvent())?.poster_url
     const posterUrl = poster ? (poster.startsWith('/') ? site + poster : poster) : `${site}/apple-touch-icon.png`
     res.type('html').send(indexHtml.replaceAll('__SITE_URL__', site).replaceAll('__POSTER_URL__', posterUrl))
   })

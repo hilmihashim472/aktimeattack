@@ -32,7 +32,7 @@ function useFullscreen() {
   return [on, toggle]
 }
 
-// Big-screen view for the event TV: both categories at once, plus a QR code
+// Big-screen view for the event TV: every category at once, plus a QR code
 // so people in the crowd can open the live board on their phones.
 export default function Display() {
   const { board } = useBoard()
@@ -68,7 +68,7 @@ export default function Display() {
         </button>
       </header>
 
-      <div className={styles.body}>
+      <div className={styles.body} style={{ '--cols': Math.max(board?.categories.length || 0, 1) }}>
         {!board ? (
           <div className={styles.loading}>
             <StartLights />
@@ -81,9 +81,9 @@ export default function Display() {
           board.categories.map((cat) => {
             const timed = cat.entries.filter((e) => e.rank).length
             return (
-              <section key={cat.id} className={`panel ${styles.board}`} aria-label={cat.label}>
+              <section key={cat.id} className={`panel ${styles.board}`} aria-label={cat.name}>
                 <div className={styles.boardHead}>
-                  <h2>{cat.label}</h2>
+                  <h2>{cat.name}</h2>
                   <span className={`${styles.count} tabular`}>
                     {cat.entries.length} {cat.entries.length === 1 ? 'racer' : 'racers'}
                   </span>

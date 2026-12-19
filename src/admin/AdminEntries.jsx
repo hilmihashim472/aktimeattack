@@ -2,33 +2,41 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAdmin } from './AdminContext'
 import EntryForm, { EditDialog } from './EntryForm'
-import { blankFields } from './fields'
+import { STATUS_SUFFIX, blankFields } from './fields'
 import { useEntryActions } from './useEntryActions'
 import RowActions from './RowActions'
 import LinkStatus from './LinkStatus'
 import Icon from '../components/Icon'
 import { EmptyState } from '../components/Bits'
-import { CATEGORIES, forEvent, rankCategory } from '../../shared/ranking'
+import { forEvent, rankCategory } from '../../shared/ranking'
+import { eventCategories, formatDate } from '../../shared/events'
 import styles from './Admin.module.css'
+
+function boardNote(event) {
+  if (!event) return ''
+  if (event.is_public) return 'Shows on the public board straight away.'
+  if (event.status === 'upcoming') return `Goes on the public board on ${formatDate(event.starts_on)}.`
+  if (event.status === 'live') return 'Another event that is on today has the public board. This one is in Results.'
+  return 'This event has ended. Changes show in its past results.'
+}
 
 export default function AdminEntries() {
   const { entries, events, currentEvent, actions } = useAdmin()
   const { save, remove, sendLink } = useEntryActions()
-  const [view, setView] = useState(CATEGORIES[0].id)
+  const [view, setView] = useState(null)
   const [editing, setEditing] = useState(null)
   const [pickedEvent, setPickedEvent] = useState(null)
 
   // Follow the current event unless staff picked another one.
   const eventId = events.some((e) => e.id === pickedEvent) ? pickedEvent : currentEvent?.id ?? events[0]?.id
   const event = events.find((e) => e.id === eventId)
+  const categories = eventCategories(event)
+  const viewId = categories.some((c) => c.id === view) ? view : categories[0].id
   const initial = useMemo(() => blankFields(eventId), [eventId])
 
   const eventEntries = useMemo(() => (eventId ? forEvent(entries, eventId) : []), [entries, eventId])
-  const ranked = useMemo(() => rankCategory(eventEntries, view), [eventEntries, view])
-  const counts = useMemo(
-    () => Object.fromEntries(CATEGORIES.map((c) => [c.id, eventEntries.filter((e) => e.category === c.id).length])),
-    [eventEntries]
-  )
+  const ranked = rankCategory(eventEntries, viewId)
+  const counts = Object.fromEntries(categories.map((c) => [c.id, eventEntries.filter((e) => e.category === c.id).length]))
 
   if (!events.length) {
     return (
@@ -50,14 +58,13 @@ export default function AdminEntries() {
           </span>
           <div>
             <h1 id="add-title">Add a racer</h1>
-            <p className={styles.muted}>
-              {event?.is_current ? 'Shows on the public board straight away.' : 'This event is not on the public board.'}
-            </p>
+            <p className={styles.muted}>{boardNote(event)}</p>
           </div>
         </div>
         <EntryForm
           key={eventId}
           idPrefix="add"
+          events={events}
           initial={initial}
           submitLabel="Add to board"
           submitIcon="plus"
@@ -74,7 +81,7 @@ export default function AdminEntries() {
               {events.map((ev) => (
                 <option key={ev.id} value={ev.id}>
                   {ev.title}
-                  {ev.is_current ? ' (current)' : ''}
+                  {STATUS_SUFFIX[ev.status] ?? ''}
                 </option>
               ))}
             </select>
@@ -83,13 +90,19 @@ export default function AdminEntries() {
 
         <div className={styles.listHead}>
           <h2 id="list-title">Standings</h2>
-          <div className="segmented" role="tablist" aria-label="Category">
-            {CATEGORIES.map((c) => (
-              <button key={c.id} type="button" role="tab" aria-selected={view === c.id} onClick={() => setView(c.id)}>
-                {c.short} <span className="count tabular">{counts[c.id]}</span>
-              </button>
-            ))}
-          </div>
+          {categories.length > 1 ? (
+            <div className="segmented" role="tablist" aria-label="Category">
+              {categories.map((c) => (
+                <button key={c.id} type="button" role="tab" aria-selected={viewId === c.id} onClick={() => setView(c.id)}>
+                  {c.name} <span className="count tabular">{counts[c.id]}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="badge badge-muted">
+              {categories[0].name} · {counts[categories[0].id]}
+            </span>
+          )}
         </div>
 
         {ranked.length === 0 ? (

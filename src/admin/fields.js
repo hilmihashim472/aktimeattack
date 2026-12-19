@@ -1,6 +1,7 @@
-import { CATEGORIES, EMPTY_NAME, EMPTY_TIME } from '../../shared/ranking'
+import { EMPTY_NAME, EMPTY_TIME } from '../../shared/ranking'
 
-export function blankFields(eventId = '', category = CATEGORIES[0].id) {
+// An empty category means the event's first one.
+export function blankFields(eventId = '', category = '') {
   return { event_id: eventId, category, name: '', time: '', phone: '' }
 }
 
@@ -13,3 +14,6 @@ export function fieldsFromEntry(entry) {
     phone: entry.phone ?? '',
   }
 }
+
+// Added after an event's name in event pickers.
+export const STATUS_SUFFIX = { live: ' (on now)', upcoming: ' (coming up)', ended: ' (ended)' }

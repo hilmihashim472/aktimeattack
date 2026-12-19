@@ -1,0 +1,60 @@
+.page {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: calc(10px + env(safe-area-inset-top)) 0 10px;
+}
+
+.logo {
+  width: 150px;
+  height: auto;
+  margin: -10px 0 -10px -12px;
+}
+
+.head {
+  margin: 0.6rem 0 1.4rem;
+}
+
+.head h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 10vw, 3.6rem);
+  font-weight: 700;
+  font-style: italic;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.head em {
+  color: var(--yellow);
+}
+
+.head p {
+  margin-top: 0.4rem;
+  color: var(--muted);
+}
+
+.footer {
+  margin-top: 2.5rem;
+  text-align: center;
+}
+
+.footer .checker {
+  margin-bottom: 1.2rem;
+  border-radius: 2px;
+  opacity: 0.25;
+}
+
+.footer p {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--faint);
+}
