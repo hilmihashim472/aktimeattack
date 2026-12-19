@@ -546,6 +546,141 @@
   font-size: 0.88rem;
 }
 
+/* ---------- Message wording ---------- */
+
+.wordingPanel {
+  margin-bottom: 16px;
+  padding: 0;
+}
+
+.wordingPanel > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.9rem 1rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.wordingPanel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.wordingPanel > summary > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--yellow);
+}
+
+.wordingPanel > summary > span:nth-child(2) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wordingPanel[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.wordingPanel > :not(summary) {
+  margin: 1rem;
+}
+
+.wordingNote {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 9px;
+  background: rgba(255, 212, 0, 0.08);
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.wordingNote svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--yellow);
+}
+
+.wording + .wording {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.wordingHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.wordingHead > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.wordingGrid {
+  display: grid;
+  gap: 1rem;
+}
+
+.wordingEdit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.textarea {
+  min-height: 12rem;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.placeholders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.placeholder {
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel-3);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.placeholder:hover {
+  border-color: var(--yellow);
+}
+
+.wordingPreview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wordingPreview .messageText {
+  margin-top: 0.4rem;
+}
+
+@media (min-width: 900px) {
+  .wordingGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
 .messageText {
   margin-top: 0.6rem;
   padding: 0.7rem 0.8rem;
@@ -724,6 +859,55 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.dateHint {
+  margin-top: -0.5rem;
+}
+
+.categoryEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.categoryEditor legend {
+  padding: 0 0.3rem;
+}
+
+.categoryRows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+}
+
+.categoryRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name remove' 'note remove' 'count count';
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.categoryRow > :nth-child(1) { grid-area: name; }
+.categoryRow > :nth-child(2) { grid-area: note; }
+.categoryRow > :nth-child(3) { grid-area: remove; }
+.categoryRow > :nth-child(4) { grid-area: count; }
+
+.categoryCount {
+  font-size: 0.78rem;
+  color: var(--faint);
+}
+
+@media (min-width: 640px) {
+  .categoryRow {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) auto;
+    grid-template-areas: 'name note remove' 'count count count';
+  }
 }
 
 .posterField {

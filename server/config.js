@@ -28,6 +28,11 @@ export const config = {
   table: env.SUPABASE_TABLE || 'akta_leaderboard',
   logTable: env.SUPABASE_LOG_TABLE || 'akta_notifications',
   eventsTable: env.SUPABASE_EVENTS_TABLE || 'akta_events',
+  settingsTable: env.SUPABASE_SETTINGS_TABLE || 'akta_settings',
+
+  // Decides when an event starts and ends: from midnight on its first day to
+  // midnight after its last day, in this time zone.
+  timeZone: env.TIMEZONE || 'Asia/Kuala_Lumpur',
 
   adminPassword: required('ADMIN_PASSWORD'),
   sessionSecret: required('SESSION_SECRET'),
@@ -69,4 +74,11 @@ export const config = {
     bucket: env.R2_BUCKET,
     publicUrl: (env.R2_PUBLIC_URL || '').replace(/\/+$/, ''),
   },
+}
+
+try {
+  new Intl.DateTimeFormat('en-CA', { timeZone: config.timeZone })
+} catch {
+  console.error(`[config] TIMEZONE "${config.timeZone}" is not a time zone. Use a name like Asia/Kuala_Lumpur.`)
+  process.exit(1)
 }

@@ -3,13 +3,21 @@ import { api } from './api'
 
 // The public scoreboard, kept live over Server-Sent Events. The browser
 // reconnects by itself; while it is disconnected we fall back to polling.
-export function useBoard() {
+// Without an eventId it follows the event that is on today.
+export function useBoard(eventId) {
   const [board, setBoard] = useState(null)
+  const [missing, setMissing] = useState(false)
   const [status, setStatus] = useState(() => ('EventSource' in window ? 'connecting' : 'live'))
 
   useEffect(() => {
     let poll = null
-    const load = () => api('/api/board').then(setBoard).catch(() => {})
+    const query = eventId ? `?event=${encodeURIComponent(eventId)}` : ''
+    const load = () =>
+      api(`/api/board${query}`).then(setBoard, (err) => {
+        if (err.status !== 404) return
+        setMissing(true)
+        stopPolling()
+      })
     const startPolling = () => {
       if (!poll) poll = setInterval(load, 10000)
     }
@@ -24,7 +32,7 @@ export function useBoard() {
       return stopPolling
     }
 
-    const source = new EventSource('/api/stream')
+    const source = new EventSource(`/api/stream${query}`)
     source.addEventListener('board', (event) => {
       setBoard(JSON.parse(event.data))
       setStatus('live')
@@ -40,9 +48,9 @@ export function useBoard() {
       source.close()
       stopPolling()
     }
-  }, [])
+  }, [eventId])
 
-  return { board, status }
+  return { board, status, missing }
 }
 
 // Remembers each entry's previous rank so rows can show a short-lived

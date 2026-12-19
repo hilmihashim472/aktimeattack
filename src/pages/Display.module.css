@@ -57,14 +57,14 @@
 .body {
   display: grid;
   flex: 1;
-  grid-template-columns: 1fr 1fr clamp(220px, 18vw, 300px);
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)) clamp(220px, 18vw, 300px);
   gap: 1.2vw;
   min-height: 0;
 }
 
 .loading {
   display: grid;
-  grid-column: 1 / 3;
+  grid-column: 1 / -2;
   place-items: center;
 }
 
@@ -99,6 +99,14 @@
 .board:nth-of-type(2) .boardHead h2 {
   background: var(--magenta);
   color: #fff;
+}
+
+.board:nth-of-type(3) .boardHead h2 {
+  background: var(--cyan);
+}
+
+.board:nth-of-type(4) .boardHead h2 {
+  background: var(--green);
 }
 
 .count {

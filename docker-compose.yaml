@@ -33,6 +33,9 @@ services:
       # Filled in by Coolify from the domain you add for this service.
       PUBLIC_SITE_URL: ${SERVICE_URL_APP}
 
+      # --- Time zone that decides when an event starts and ends ---
+      TIMEZONE: ${TIMEZONE:-Asia/Kuala_Lumpur}
+
       # --- WhatsApp: log (test mode), meta or waha ---
       WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-log}
       WHATSAPP_DEFAULT_COUNTRY: ${WHATSAPP_DEFAULT_COUNTRY:-MY}

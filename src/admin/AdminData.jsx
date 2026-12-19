@@ -6,7 +6,9 @@ import RowActions from './RowActions'
 import LinkStatus from './LinkStatus'
 import Icon from '../components/Icon'
 import { EmptyState } from '../components/Bits'
-import { CATEGORIES, categoryLabel, forEvent, rankCategory } from '../../shared/ranking'
+import { forEvent, rankCategory } from '../../shared/ranking'
+import { eventCategories } from '../../shared/events'
+import { STATUS_SUFFIX } from './fields'
 import { formatPhone } from '../../shared/phone'
 import styles from './Admin.module.css'
 
@@ -20,13 +22,13 @@ function csvField(value) {
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str
 }
 
-function downloadCsv(rows, eventTitle) {
+function downloadCsv(rows, eventTitle, categoryOf) {
   const lines = [['Event', 'Category', 'Position', 'Name', 'Time', 'Phone', 'Link sent', 'Registered'].join(',')]
   for (const r of rows) {
     lines.push(
       [
         eventTitle(r.event_id),
-        categoryLabel(r.category),
+        categoryOf(r),
         r.rank ?? '',
         r.name,
         r.time,
@@ -68,19 +70,30 @@ export default function AdminData() {
   // Newest event first when sorting by event.
   const eventOrder = useMemo(() => Object.fromEntries(events.map((e, i) => [e.id, i])), [events])
 
+  // Each event has its own categories, so filter by category name: "Open"
+  // matches the Open category of every event.
+  const categoryOf = useMemo(() => {
+    const names = {}
+    for (const ev of events) for (const c of eventCategories(ev)) names[`${ev.id}/${c.id}`] = c.name
+    return (entry) => names[`${entry.event_id}/${entry.category}`] ?? entry.category
+  }, [events])
+  const categoryNames = useMemo(() => {
+    const shown = eventFilter === 'all' ? events : events.filter((e) => e.id === eventFilter)
+    return [...new Set(shown.flatMap((ev) => eventCategories(ev).map((c) => c.name)))]
+  }, [events, eventFilter])
+
   const rows = useMemo(() => {
     // Positions only make sense within one event and category.
-    const eventIds = [...new Set(entries.map((e) => e.event_id))]
-    const ranked = eventIds.flatMap((id) => {
-      const inEvent = forEvent(entries, id)
-      return CATEGORIES.flatMap((c) => rankCategory(inEvent, c.id))
+    const ranked = events.flatMap((ev) => {
+      const inEvent = forEvent(entries, ev.id)
+      return eventCategories(ev).flatMap((c) => rankCategory(inEvent, c.id))
     })
     const q = search.trim().toLowerCase()
     // "012 345" should find "+6012345...", so ignore a leading 0.
     const digits = q.replace(/\D/g, '').replace(/^0+/, '')
     return ranked
       .filter((e) => eventFilter === 'all' || e.event_id === eventFilter)
-      .filter((e) => category === 'all' || e.category === category)
+      .filter((e) => category === 'all' || categoryOf(e) === category)
       .filter((e) => !date || localDate(e.created_at) === date)
       .filter(
         (e) => !q || e.name.toLowerCase().includes(q) || (digits && (e.phone ?? '').replace(/\D/g, '').includes(digits))
@@ -93,7 +106,7 @@ export default function AdminData() {
         }
         return byTime
       })
-  }, [entries, eventFilter, category, date, sort, search, eventOrder])
+  }, [entries, events, eventFilter, category, date, sort, search, eventOrder, categoryOf])
 
   const filtered = eventFilter !== (currentEvent?.id ?? 'all') || category !== 'all' || date || search
 
@@ -106,7 +119,7 @@ export default function AdminData() {
             {rows.length} of {entries.length} entries. Phone numbers are only visible here.
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => downloadCsv(rows, eventTitle)} disabled={!rows.length}>
+        <button type="button" className="btn btn-primary" onClick={() => downloadCsv(rows, eventTitle, categoryOf)} disabled={!rows.length}>
           <Icon name="download" /> Export to Excel
         </button>
       </div>
@@ -129,7 +142,7 @@ export default function AdminData() {
             {events.map((ev) => (
               <option key={ev.id} value={ev.id}>
                 {ev.title}
-                {ev.is_current ? ' (current)' : ''}
+                {STATUS_SUFFIX[ev.status] ?? ''}
               </option>
             ))}
           </select>
@@ -138,9 +151,9 @@ export default function AdminData() {
           <span className="field-label">Category</span>
           <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="all">All categories</option>
-            {CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
+            {categoryNames.map((name) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>
@@ -205,7 +218,7 @@ export default function AdminData() {
                   <td data-label="Event" className={styles.cellEvent}>
                     {eventTitle(e.event_id)}
                   </td>
-                  <td data-label="Category">{CATEGORIES.find((c) => c.id === e.category)?.short}</td>
+                  <td data-label="Category">{categoryOf(e)}</td>
                   <td data-label="Time" className="tabular">
                     {e.rank ? e.time : 'No time'}
                   </td>
