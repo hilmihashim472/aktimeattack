@@ -17,6 +17,17 @@ export function providerStatus() {
   return { provider: wa.provider, ready: ready[wa.provider] ?? false }
 }
 
+// Node's fetch only says "fetch failed"; the reason (DNS, refused, certificate)
+// is in err.cause. Put it in the error so the message log shows it.
+async function request(url, options, service) {
+  try {
+    return await fetch(url, { ...options, signal: AbortSignal.timeout(20000) })
+  } catch (err) {
+    const cause = err.cause?.code || err.cause?.message || err.message
+    throw new Error(`Could not reach ${service} at ${new URL(url).origin}: ${cause}`, { cause: err })
+  }
+}
+
 // `message` is { kind, text, params }. Plain-text providers send `text`;
 // Meta sends an approved template filled with `params` in order.
 export async function sendWhatsApp(phone, message) {
@@ -42,7 +53,7 @@ async function sendMeta(to, { kind, params }) {
   if (!token || !phoneNumberId || !template) {
     throw new Error('Meta WhatsApp is not fully configured (token, phone number id, templates)')
   }
-  const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
+  const res = await request(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -57,7 +68,7 @@ async function sendMeta(to, { kind, params }) {
         ],
       },
     }),
-  })
+  }, 'Meta')
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(body?.error?.message || `Meta API responded ${res.status}`)
   return { to, id: body?.messages?.[0]?.id }
@@ -66,11 +77,12 @@ async function sendMeta(to, { kind, params }) {
 async function sendWaha(to, { text }) {
   const { url, apiKey, session } = wa.waha
   if (!url) throw new Error('WAHA_URL is not set')
-  const res = await fetch(`${url}/api/sendText`, {
+  if (!/^https?:\/\//.test(url)) throw new Error(`WAHA_URL must start with https:// (it is "${url}")`)
+  const res = await request(`${url}/api/sendText`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'X-Api-Key': apiKey } : {}) },
     body: JSON.stringify({ session, chatId: `${to}@c.us`, text }),
-  })
+  }, 'WAHA')
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
     throw new Error(`WAHA responded ${res.status} ${detail.slice(0, 200)}`)
