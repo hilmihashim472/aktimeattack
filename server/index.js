@@ -8,7 +8,7 @@ import { rememberSiteUrl, sendWelcomeIfNeeded, startNotifier } from './notifier.
 import { POSTER_TYPES, r2Ready, uploadPoster } from './r2.js'
 import {
   changes, reload, syncStatus, getEntries, getEvents, getEvent, getLiveEvent, statusOf, today,
-  publicBoard, publicEvents, insertEntry, updateEntry, deleteEntry, listNotifications,
+  publicBoard, publicEvents, findEntriesByPhone, insertEntry, updateEntry, deleteEntry, listNotifications,
   insertEvent, updateEvent, deleteEvent, getMessageTemplates, saveSetting,
 } from './store.js'
 import { EMPTY_NAME, EMPTY_TIME, isValidTime } from '../shared/ranking.js'
@@ -70,6 +70,30 @@ app.get('/api/board', (req, res) => {
   if (eventId === false) return
   res.setHeader('Cache-Control', 'no-store')
   res.json(publicBoard(eventId))
+})
+
+// Racers can look themselves up by phone number. Only an exact, full number
+// matches, and each visitor gets a limited number of tries, so the masked
+// numbers on the board can't be guessed digit by digit.
+const lookups = new Map()
+const LOOKUP_LIMIT = 30
+const LOOKUP_WINDOW_MS = 60_000
+setInterval(() => {
+  const cutoff = Date.now() - LOOKUP_WINDOW_MS
+  for (const [ip, hit] of lookups) if (hit.start < cutoff) lookups.delete(ip)
+}, LOOKUP_WINDOW_MS).unref()
+
+app.get('/api/board/find', (req, res) => {
+  const eventId = boardEventId(req, res)
+  if (eventId === false) return
+  res.setHeader('Cache-Control', 'no-store')
+  const now = Date.now()
+  const hit = lookups.get(req.ip)
+  if (!hit || now - hit.start > LOOKUP_WINDOW_MS) lookups.set(req.ip, { start: now, count: 1 })
+  else if (++hit.count > LOOKUP_LIMIT) return res.status(429).json({ error: 'Too many searches. Try again in a minute.' })
+  const raw = typeof req.query.phone === 'string' ? req.query.phone.slice(0, 30) : ''
+  const phone = canonicalPhone(raw, config.whatsapp.defaultCountry)
+  res.json({ ids: phone ? findEntriesByPhone(eventId, phone) : [] })
 })
 
 app.get('/api/events', (req, res) => {

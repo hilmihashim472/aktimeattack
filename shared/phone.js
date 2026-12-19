@@ -87,3 +87,23 @@ export function formatPhone(phone) {
   const country = countryByIso(iso)
   return country ? `+${country.code} ${national}` : canonical
 }
+
+// "+60123456789" -> "0123456789" (how a number is written at home), or
+// "+6591234567" for other countries. Partial numbers work too, for search.
+export function localDigits(raw) {
+  const { iso, national } = splitPhone(raw)
+  if (!national) return ''
+  if (iso === 'MY') return `0${national}`
+  const country = countryByIso(iso)
+  return `${country ? country.code : ''}${national}`
+}
+
+export const VISIBLE_PHONE_DIGITS = 5
+
+// "+60123456789" -> "01234*****": safe to show anyone.
+export function maskPhone(phone) {
+  const digits = localDigits(phone)
+  if (!digits) return ''
+  const shown = digits.slice(0, VISIBLE_PHONE_DIGITS)
+  return `${digits.startsWith('0') ? '' : '+'}${shown}${'*'.repeat(digits.length - shown.length)}`
+}

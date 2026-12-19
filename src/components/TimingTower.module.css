@@ -54,7 +54,22 @@
   color: #12100a;
 }
 
+.who {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.phone {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  color: var(--faint);
+}
+
 .name {
+  min-width: 0;
   overflow: hidden;
   font-weight: 600;
   font-size: 1rem;
@@ -156,6 +171,13 @@
 
 .lg .gap {
   font-size: 0.85rem;
+}
+
+@media (max-width: 420px) {
+  .who {
+    flex-direction: column;
+    gap: 0;
+  }
 }
 
 @media (max-width: 380px) {

@@ -4,6 +4,7 @@ import { config } from './config.js'
 import { forEvent, rankCategory } from '../shared/ranking.js'
 import { eventCategories, eventDates, eventStatus, todayIn } from '../shared/events.js'
 import { messageTemplates } from '../shared/messages.js'
+import { maskPhone } from '../shared/phone.js'
 
 // The service role key bypasses row level security. It lives only in this
 // server process; browsers never receive it and never talk to Supabase.
@@ -166,7 +167,8 @@ export async function listNotifications(limit = 50) {
 }
 
 // ---------- What anyone on the internet gets ----------
-// Event details, names and times. No phone numbers, no notification state.
+// Event details, names and times. Phone numbers only masked (first digits),
+// no notification state.
 
 export function publicEvent(event) {
   if (!event) return null
@@ -197,9 +199,10 @@ export function publicBoard(eventId) {
           id: cat.id,
           name: cat.name,
           note: cat.note ?? '',
-          entries: rankCategory(eventEntries, cat.id).map(({ id, name, time, rank, ms }) => ({
+          entries: rankCategory(eventEntries, cat.id).map(({ id, name, phone, time, rank, ms }) => ({
             id,
             name,
+            phoneHint: phone ? maskPhone(phone) : '',
             time,
             rank,
             ms: Number.isFinite(ms) ? ms : null,
@@ -211,6 +214,16 @@ export function publicBoard(eventId) {
 
 // Every event the public may browse: live now, coming up, and finished ones
 // that had racers, each with its category winners.
+// Entries of an event whose phone number is exactly `phone`. Lets a racer
+// find themselves by number without the board ever holding full numbers.
+export function findEntriesByPhone(eventId, phone) {
+  const event = eventId ? getEvent(eventId) : getLiveEvent()
+  if (!event || !phone) return []
+  return forEvent(entries, event.id)
+    .filter((e) => e.phone === phone)
+    .map((e) => e.id)
+}
+
 export function publicEvents() {
   const order = { live: 0, upcoming: 1, ended: 2 }
   const endKey = (e) => e.ends_on ?? String(e.created_at).slice(0, 10)

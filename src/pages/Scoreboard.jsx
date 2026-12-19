@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { api } from '../lib/api'
 import { useBoard, useRankDeltas } from '../lib/useBoard'
 import { useEvents } from '../lib/useEvents'
 import { EventGroups } from '../components/EventList'
@@ -9,6 +10,7 @@ import Podium from '../components/Podium'
 import TimingTower from '../components/TimingTower'
 import RaceStreak from '../components/RaceStreak'
 import { EmptyState, Medal, StartLights } from '../components/Bits'
+import { canonicalPhone, localDigits, VISIBLE_PHONE_DIGITS } from '../../shared/phone'
 import styles from './Scoreboard.module.css'
 
 // "011-2629 5499" -> "601126295499" for a wa.me link.
@@ -40,6 +42,53 @@ function Prizes({ prizes, category }) {
       </ol>
     </section>
   )
+}
+
+// Search by name, or by phone number. The board only holds the first digits
+// of each number, so those narrow the list while typing; once a whole number
+// is typed the server says exactly whose it is.
+function usePhoneLookup(eventId, phone) {
+  const [found, setFound] = useState(null)
+  useEffect(() => {
+    if (!phone) return
+    let cancelled = false
+    const t = setTimeout(() => {
+      const params = new URLSearchParams({ phone })
+      if (eventId) params.set('event', eventId)
+      api(`/api/board/find?${params}`)
+        .then(({ ids }) => !cancelled && setFound({ phone, ids: new Set(ids) }))
+        .catch(() => !cancelled && setFound(null))
+    }, 300)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
+  }, [eventId, phone])
+  return found?.phone === phone ? found.ids : null
+}
+
+function useSearch(query, eventId) {
+  const text = query.trim()
+  const isPhone = /^[+\d][\d\s-]*$/.test(text) && text.replace(/\D/g, '').length >= 3
+  const full = isPhone ? canonicalPhone(text) : null
+  const exactIds = usePhoneLookup(eventId, full)
+
+  if (!text) return { matcher: null, highlight: '', isPhone: false }
+  if (!isPhone) {
+    const q = text.toLowerCase()
+    return { matcher: (e) => e.name.toLowerCase().includes(q), highlight: text, isPhone }
+  }
+  if (exactIds) return { matcher: (e) => exactIds.has(e.id), highlight: '', isPhone }
+  const typed = localDigits(text)
+  const prefix = typed.slice(0, VISIBLE_PHONE_DIGITS)
+  return {
+    matcher: (e) => {
+      const shown = (e.phoneHint || '').replace(/\D/g, '')
+      return shown.length > 0 && (typed.length <= VISIBLE_PHONE_DIGITS ? shown.startsWith(typed) : shown === prefix)
+    },
+    highlight: '',
+    isPhone,
+  }
 }
 
 // Coming-up and past events, shown when nothing is on today.
@@ -79,18 +128,21 @@ export default function Scoreboard({ eventId }) {
   const timed = entries.filter((e) => e.rank)
   const onGrid = entries.filter((e) => !e.rank)
 
-  const q = query.trim().toLowerCase()
-  const matchesHere = q ? entries.filter((e) => e.name.toLowerCase().includes(q)) : []
+  const search = useSearch(query, eventId)
+  const matcher = search.matcher
+  const q = query.trim()
+  const matchesHere = matcher ? entries.filter(matcher) : []
   const otherCategory =
-    q && matchesHere.length === 0
-      ? categories.find((c) => c.id !== category?.id && c.entries.some((e) => e.name.toLowerCase().includes(q)))
+    matcher && matchesHere.length === 0
+      ? categories.find((c) => c.id !== category?.id && c.entries.some(matcher))
       : null
+  const matchKey = matchesHere.map((e) => e.id).join()
 
   useEffect(() => {
     if (!q) return
     const t = setTimeout(() => firstMatch.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350)
     return () => clearTimeout(t)
-  }, [q, category?.id])
+  }, [q, category?.id, matchKey])
 
   useEffect(() => {
     const dialog = posterRef.current
@@ -215,12 +267,12 @@ export default function Scoreboard({ eventId }) {
 
                     <label className={styles.search}>
                       <Icon name="search" />
-                      <span className="visually-hidden">Find your name</span>
+                      <span className="visually-hidden">Find your name or phone number</span>
                       <input
                         type="search"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Find your name"
+                        placeholder="Find your name or phone number"
                         autoComplete="off"
                         enterKeyHint="search"
                       />
@@ -233,7 +285,7 @@ export default function Scoreboard({ eventId }) {
 
                     {q && matchesHere.length === 0 && (
                       <p className={styles.searchNote} role="status">
-                        No one called "{query.trim()}" in {category.name}.
+                        {search.isPhone ? `No racer with the number "${q}"` : `No one called "${q}"`} in {category.name}.
                         {otherCategory && (
                           <>
                             {' '}
@@ -248,7 +300,14 @@ export default function Scoreboard({ eventId }) {
                     {timed.length === 0 ? (
                       <EmptyState title="No laps timed yet">The first racer to set a time takes P1.</EmptyState>
                     ) : (
-                      <TimingTower entries={entries} deltas={deltas} query={query} firstMatchRef={firstMatch} />
+                      <TimingTower
+                        entries={entries}
+                        deltas={deltas}
+                        isMatch={matcher}
+                        highlight={search.highlight}
+                        showPhone
+                        firstMatchRef={firstMatch}
+                      />
                     )}
 
                     {onGrid.length > 0 && (
@@ -258,8 +317,9 @@ export default function Scoreboard({ eventId }) {
                         </h3>
                         <ul>
                           {onGrid.map((e) => (
-                            <li key={e.id} className={q && e.name.toLowerCase().includes(q) ? styles.gridMatch : ''}>
+                            <li key={e.id} className={matcher?.(e) ? styles.gridMatch : ''}>
                               {e.name}
+                              {e.phoneHint && <span className={`${styles.gridPhone} tabular`}>{e.phoneHint}</span>}
                             </li>
                           ))}
                         </ul>

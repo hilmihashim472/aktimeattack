@@ -29,11 +29,24 @@ function highlightName(name, query) {
   )
 }
 
-export default function TimingTower({ entries, deltas = {}, query = '', offset = 0, limit, size = 'md', firstMatchRef }) {
+// `isMatch` (optional) marks rows found by a search; `highlight` is the
+// part of the name to mark. `showPhone` adds the masked phone number.
+export default function TimingTower({
+  entries,
+  deltas = {},
+  isMatch,
+  highlight = '',
+  showPhone = false,
+  offset = 0,
+  limit,
+  size = 'md',
+  firstMatchRef,
+}) {
   const ranked = entries.filter((e) => e.rank)
   const rows = ranked.slice(offset, limit)
   const leaderMs = ranked[0]?.ms
-  const q = query.trim()
+  const q = highlight.trim()
+  const searching = Boolean(isMatch)
 
   // FLIP: when the order changes, slide each row from where it was.
   const nodes = useRef(new Map())
@@ -55,13 +68,12 @@ export default function TimingTower({ entries, deltas = {}, query = '', offset =
     lastTops.current = tops
   })
 
-  const isMatch = (entry) => q && entry.name.toLowerCase().includes(q.toLowerCase())
-  const firstMatchId = rows.find(isMatch)?.id
+  const firstMatchId = searching ? rows.find(isMatch)?.id : undefined
 
   return (
     <ol className={`${styles.tower} ${styles[size]}`}>
       {rows.map((entry) => {
-        const matches = isMatch(entry)
+        const matches = searching && isMatch(entry)
         const delta = deltas[entry.id]
         return (
           <li
@@ -74,12 +86,15 @@ export default function TimingTower({ entries, deltas = {}, query = '', offset =
             className={[
               styles.row,
               entry.rank <= 3 ? styles[`top${entry.rank}`] : '',
-              q ? (matches ? styles.match : styles.dim) : '',
+              searching ? (matches ? styles.match : styles.dim) : '',
               delta ? styles.changed : '',
             ].join(' ')}
           >
             <span className={`${styles.pos} tabular`}>{entry.rank}</span>
-            <span className={styles.name}>{highlightName(entry.name, q)}</span>
+            <span className={styles.who}>
+              <span className={styles.name}>{highlightName(entry.name, q)}</span>
+              {showPhone && entry.phoneHint && <span className={`${styles.phone} tabular`}>{entry.phoneHint}</span>}
+            </span>
             <Delta value={delta} />
             <span className={styles.timing}>
               <span className={`${styles.time} tabular`}>{entry.time}</span>
