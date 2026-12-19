@@ -5,7 +5,7 @@ import Icon from '../components/Icon'
 import Mascot from '../components/Mascot'
 import Podium from '../components/Podium'
 import TimingTower from '../components/TimingTower'
-import { EmptyState, StartLights } from '../components/Bits'
+import { EmptyState, Medal, StartLights } from '../components/Bits'
 import styles from './Display.module.css'
 
 function useQrCode(url) {
@@ -30,6 +30,32 @@ function useFullscreen() {
     else document.documentElement.requestFullscreen?.()
   }, [])
   return [on, toggle]
+}
+
+// What each place in a category wins, along the bottom of its board.
+function PrizeStrip({ prizes }) {
+  const list = (prizes ?? []).filter((p) => p.title || p.detail)
+  if (!list.length) return null
+  return (
+    <div className={styles.prizes}>
+      <span className={styles.prizesTitle}>
+        <Icon name="gift" /> Prizes
+      </span>
+      <ol>
+        {(prizes ?? []).map((prize, i) =>
+          prize.title || prize.detail ? (
+            <li key={i}>
+              {i < 3 ? <Medal rank={i + 1} size={30} /> : <span className={`${styles.place} tabular`}>{i + 1}</span>}
+              <div>
+                {prize.title && <strong className="tabular">{prize.title}</strong>}
+                {prize.detail && <span>{prize.detail}</span>}
+              </div>
+            </li>
+          ) : null
+        )}
+      </ol>
+    </div>
+  )
 }
 
 // Big-screen view for the event TV: every category at once, plus a QR code
@@ -98,6 +124,7 @@ export default function Display() {
                     <TimingTower entries={cat.entries} deltas={deltas} offset={3} limit={10} size="lg" />
                   )}
                 </div>
+                <PrizeStrip prizes={event.prizes?.[cat.id]} />
               </section>
             )
           })
